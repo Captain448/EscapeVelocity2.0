@@ -1,6 +1,8 @@
-# Vinxa Web — Browser-Based Meeting Companion
+# VOXORA — AI-Powered Meeting Companion & Meeting Intelligence Platform
 
-Vinxa records microphone audio, shared browser-tab audio (e.g. Google Meet), or both mixed together in the browser, streams binary audio over WebSockets to Deepgram for real-time diarized transcription, persists finalized segments in Supabase PostgreSQL, generates structured notes via Google Gemini, and exposes read-only shareable meeting links.
+> **Every Meeting. Understood. Remembered. Actionable.**
+
+VOXORA works alongside existing meeting platforms (Google Meet, Zoom Web, Microsoft Teams) — without hosting video calls or sending bots into meetings — via a **Manifest V3 Chrome Extension** + **Next.js Web Dashboard** backed by Node.js, Express, WebSockets, Deepgram, Supabase PostgreSQL, and Google Gemini.
 
 ---
 
@@ -8,24 +10,31 @@ Vinxa records microphone audio, shared browser-tab audio (e.g. Google Meet), or 
 
 ```text
 EscapeVelocity2.0/
-  frontend/                     # Next.js 16 + React 19 + TypeScript (Developer 1)
-  backend/                      # Integrated Express + ws + Deepgram + Supabase + Gemini (Dev 2 + Dev 3)
+  frontend/                     # Next.js 16 + React 19 + TypeScript Web Dashboard
+    src/app/                    # /, /meetings, /meetings/[meetingId] (9-tab workspace),
+                                # /tasks, /decisions, /memory, /briefs, /extension,
+                                # /login, /register, /settings, /share/[token], /audio-test
+  extension/                    # Chrome Extension Manifest V3 (Shadow DOM widget + Offscreen capture)
+    src/                        # content/, background/, offscreen/, popup/, recording/, services/, storage/
+    dist/                       # Built MV3 bundle loadable at chrome://extensions
+  backend/                      # Integrated Express + ws + Deepgram + Supabase + Gemini API
     src/
-      websocket/                # /ws WebSocket server & message validation
-      transcription/            # Deepgram streaming adapter & event normalizer
+      websocket/                # /ws WebSocket server (audio.start, pause, resume, stop, live AI events)
+      transcription/            # Deepgram streaming adapter, per-session language & auto-detect
       meetings/                 # Recording lifecycle coordinator & SupabaseMeetingService
-      database/                 # Supabase client, SQL schema/migrations & repositories
-      ai/                       # Gemini structured MeetingNotes generation & repair
-      sharing/                  # Crypto share-token generation & public payload sanitizer
-      routes/                   # REST endpoints (/api/meetings/*, /api/share/:token)
-      config/                   # Environment configuration
-      app.ts                    # Express app (/health, CORS, /api)
-      server.ts                 # Unified HTTP + WebSocket entrypoint (0.0.0.0:PORT)
-    tests/                      # Vitest + Supertest + Node test suites
+      database/                 # Supabase client, forward SQL migrations (001, 002, 003) & repositories
+      ai/                       # Gemini structured notes generation & Ask-Your-Meeting Q&A with citations
+      tasks/                    # Real-time action detection + Smart Task Manager & 5-status Decision Tracker
+      email/                    # Tone-configurable follow-up email drafts (.txt export)
+      exports/                  # Sanitized PDF, TXT, CSV, ICS & QR PNG exports (pdfkit, qrcode)
+      translation/              # Live & post-meeting segment translation (original transcript preserved)
+      memory/                   # Multi-meeting semantic memory search & pre-meeting brief builder
+      auth/                     # Accounts, anonymous 14-day Quick Mode, claim flow, preferences
+      sharing/                  # Crypto share-token generation, revocation & public payload sanitizer
+      routes/                   # REST endpoints (/api/meetings/*, /api/tasks/*, /api/decisions/*, etc.)
   shared/
-    contracts/                  # Canonical TypeScript contracts
-  docs/                         # Specifications, setup guides, and completion reports
-  developer 2/                  # Original Developer 2 submission (preserved)
+    contracts/                  # Canonical TypeScript contracts (meeting, transcript, notes, websocket-events, voxora)
+  docs/                         # Specifications, setup guides & VOXORA_COMPLETION_REPORT.md
 ```
 
 ---
@@ -35,14 +44,14 @@ EscapeVelocity2.0/
 ### Backend (`backend/.env` from `backend/.env.example`)
 - `PORT=4000`
 - `HOST=0.0.0.0`
-- `CORS_ORIGINS=http://localhost:3000` (comma-separated frontend origins; never `*` with credentials)
-- `PUBLIC_APP_URL=http://localhost:3000` (frontend origin used in generated `shareUrl`s)
+- `CORS_ORIGINS=http://localhost:3000` (chrome-extension:// origins supported automatically)
+- `PUBLIC_APP_URL=http://localhost:3000`
 - `DEEPGRAM_API_KEY` (required for live transcription)
 - `DEEPGRAM_MODEL=nova-2`
 - `DEEPGRAM_LANGUAGE=en`
 - `SUPABASE_URL` (required for live PostgreSQL persistence)
-- `SUPABASE_SERVICE_ROLE_KEY` (backend-only; **never** expose to frontend)
-- `GEMINI_API_KEY` (required for live AI notes generation)
+- `SUPABASE_SERVICE_ROLE_KEY` (backend-only; **never** expose to frontend or extension)
+- `GEMINI_API_KEY` (required for live AI notes, Ask AI, email, translation, memory & briefs)
 - `GEMINI_MODEL=gemini-2.5-flash`
 
 ### Frontend (`frontend/.env.local` from `frontend/.env.example`)
@@ -53,20 +62,22 @@ EscapeVelocity2.0/
 
 ## Database Setup (Supabase PostgreSQL)
 
-1. Open your Supabase project's **SQL Editor**.
-2. Execute `backend/src/database/migrations/001_initial_schema.sql`.
-3. Confirm `schema_migrations` contains `001_initial_schema` and tables `meetings`, `speakers`, and `transcript_segments` exist with RLS enabled.
+Execute the forward migrations in order inside the Supabase **SQL Editor**:
+1. `backend/src/database/migrations/001_initial_schema.sql`
+2. `backend/src/database/migrations/002_voxora_core.sql`
+3. `backend/src/database/migrations/003_voxora_intelligence.sql`
+
+*(Canonical combined reference schema: `backend/src/database/schema.sql`)*
 
 ---
 
 ## Commands
 
-All subprojects use `npm`.
-
 ```bash
 # Install dependencies
 npm --prefix backend install
 npm --prefix frontend install
+npm --prefix extension install
 
 # Run unified backend (REST + /health + /ws on port 4000)
 npm run dev:backend
@@ -74,33 +85,31 @@ npm run dev:backend
 # Run Next.js frontend (port 3000)
 npm run dev:frontend
 
-# Typecheck both projects
+# Typecheck backend + frontend + extension
 npm run typecheck
 
 # Lint frontend
 npm run lint:frontend
 
-# Production builds
+# Production builds (backend + frontend + extension bundle -> extension/dist/)
 npm run build
 
-# Run backend Vitest + Realtime tests (uses deterministic mocks)
+# Run automated backend & extension tests (uses deterministic mocks)
 npm test
 
-# Live Supabase + Gemini smoke test (requires backend/.env credentials)
+# Full-stack browser E2E against Chrome + Edge (uses InMemorySupabaseMock + mock Deepgram/Gemini)
+npx --prefix backend tsx backend/scripts/verify-fullstack-e2e.ts
+
+# Live Supabase + Gemini smoke test (requires real backend/.env credentials + migrations)
 npm --prefix backend run smoke:live
 ```
 
 ---
 
-## Demo Runbook
+## Loading the Chrome Extension
 
-1. Start the integrated backend (`npm run dev:backend`) and frontend (`npm run dev:frontend`).
-2. Verify backend health at `http://localhost:4000/health`.
-3. Open `http://localhost:3000` in desktop Chrome or Edge.
-4. Enter a meeting title, choose **Browser Tab**, **Microphone**, or **Combined (Tab + Mic)**, and click **Create Meeting (Backend)**.
-5. Check the participant consent box and click **Start Recording**.
-   - For **Browser Tab** or **Combined**: select a specific browser tab in the picker and toggle **Share tab audio** ON.
-6. Confirm the status reaches `recording` and speak or play audio in the shared tab. Watch provisional interim lines appear and get replaced by finalized diarized lines with timestamps.
-7. Click **Stop & Generate Notes**. Confirm the UI enters `finalizing` -> `transcript_ready` -> `generating_notes` -> `completed` without dropping the final sentence.
-8. Inspect the generated **Summary**, **Decisions** (`confirmed` / `proposed` / `conditional` / `unclear`), and **Action Items** (`assignee`/`deadline` remain `null` if unspecified).
-9. Copy the **Shareable Read-Only Notes URL** and open it in an incognito window (`/share/<token>`). Verify it loads read-only notes and transcript without login, and verify invalid tokens return `404`.
+1. Run `npm run build:extension` (generates `extension/dist/`).
+2. Open `chrome://extensions` in Google Chrome or Microsoft Edge.
+3. Enable **Developer mode**.
+4. Click **Load unpacked** and select `extension/dist/`.
+5. Open a Google Meet, Zoom Web, or Microsoft Teams tab — VOXORA's draggable Shadow DOM widget will appear with consent confirmation, Tab/Mic/Combined capture, pause/resume, and one-click stop & dashboard handoff.

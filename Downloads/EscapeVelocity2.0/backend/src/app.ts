@@ -49,7 +49,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
       // Never combine wildcard '*' with credentials: true
       credentials: !hasWildcard,
       methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "x-voxora-session-id"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "x-voxora-session-id",
+        "x-voxora-session-token",
+      ],
     }),
   );
 

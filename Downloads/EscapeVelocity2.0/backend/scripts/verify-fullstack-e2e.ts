@@ -141,8 +141,13 @@ async function verifyBrowserFlow(browserName: string, executablePath: string): P
       console.error(`  [pageerror] ${err.message}`);
       pageErrors.push(err.message);
     });
-    page.on("requestfailed", (req: { url(): string; failure(): { errorText?: string } | null }) => {
-      console.error(`  [requestfailed] ${req.url()} -> ${req.failure()?.errorText ?? "unknown"}`);
+    page.on("console", (msg: { type(): string; text(): string }) => {
+      if (msg.type() === "error" || msg.type() === "warning") {
+        console.error(`  [console.${msg.type()}] ${msg.text()}`);
+      }
+    });
+    page.on("requestfailed", (req: { method(): string; url(): string; failure(): { errorText?: string } | null }) => {
+      console.error(`  [requestfailed] ${req.method()} ${req.url()} -> ${req.failure()?.errorText ?? "unknown"}`);
     });
     page.on("response", (res: { status(): number; url(): string }) => {
       if (res.status() >= 400) {
