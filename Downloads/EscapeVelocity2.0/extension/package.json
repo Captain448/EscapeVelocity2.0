@@ -1,0 +1,24 @@
+{
+  "name": "voxora-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VOXORA Chrome Extension (Manifest V3)",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vinxa-web": "file:.."
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.303",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}
